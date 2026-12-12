@@ -30,3 +30,10 @@ class EqualizeMethod(str, Enum):
 class EdgeMethod(str, Enum):
     canny = "canny"
     sobel = "sobel"
+
+
+class MorphOperation(str, Enum):
+    erode = "erode"
+    dilate = "dilate"
+    open = "open"
+    close = "close"

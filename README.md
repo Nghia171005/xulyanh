@@ -24,8 +24,14 @@ Không dùng AI/Deep Learning: mọi phép biến đổi đều là thuật toá
 | 14 | Cân bằng histogram (toàn cục / CLAHE) + xem histogram | `POST /equalize` | OpenCV `equalizeHist`, `createCLAHE` trên kênh Y (YCrCb) |
 | 15 | Phát hiện biên Canny / Sobel | `POST /edge` | OpenCV `Canny`, `Sobel` |
 | 16 | Nhị phân hoá (ngưỡng tay / Otsu) | `POST /threshold` | OpenCV `threshold` |
-| 17 | Hoàn tác / làm lại (Ctrl+Z, Ctrl+Y), tải về (Ctrl+S) | (frontend) | ngăn xếp lịch sử, tối đa 20 bước |
-| 18 | Download ảnh | (frontend) | Blob URL |
+| 17 | Độ bão hòa màu (0–200%) | `POST /saturation` | Pillow `ImageEnhance.Color` |
+| 18 | Hiệu chỉnh gamma | `POST /gamma` | Bảng tra (LUT) + OpenCV `LUT` |
+| 19 | Âm bản | `POST /invert` | `255 - f` trên từng kênh màu |
+| 20 | Sepia | `POST /sepia` | Ma trận màu 3x3 |
+| 21 | Hình thái học (co / giãn / mở / đóng) | `POST /morphology` | OpenCV `morphologyEx` |
+| 22 | Lịch sử các bước (bấm để quay lại), hoàn tác / làm lại (Ctrl+Z, Ctrl+Y), tải về (Ctrl+S) | (frontend) | tối đa 20 bước |
+| 23 | So sánh trước/sau bằng thanh kéo, xem trước tức thời độ sáng / tương phản / bão hòa | (frontend) | CSS `clip-path`, CSS `filter` |
+| 24 | Dán ảnh bằng Ctrl+V, download ảnh | (frontend) | Clipboard API, Blob URL |
 
 ## Kiến trúc
 
@@ -49,7 +55,7 @@ image-editor/
 │   ├── models/schemas.py     # Enum: hướng lật, vị trí watermark, định dạng
 │   ├── utils/image_io.py     # đọc/validate ảnh upload, mã hoá ảnh ra bytes
 │   ├── uploads/              # dự phòng (server không lưu file)
-│   ├── tests/test_api.py     # 40 test pytest
+│   ├── tests/test_api.py     # 50 test pytest
 │   └── requirements.txt
 ├── frontend/
 │   ├── src/
@@ -121,6 +127,9 @@ Thành công: `200`, body là ảnh nhị phân (`image/png` | `image/jpeg` | `i
 | `/equalize` | `method` | `global` (mặc định) \| `clahe` |
 | `/edge` | `method`, `low`, `high` | `canny` (mặc định) \| `sobel`; ngưỡng 0–255, với Canny cần `low < high` |
 | `/threshold` | `value`, `otsu` | 0–255, mặc định 127; `otsu=true` thì bỏ qua `value` |
+| `/saturation` | `value` | 0–200 (%), 0 = ảnh xám |
+| `/gamma` | `value` | 0.1–5.0, mặc định 1; > 1 làm sáng vùng tối |
+| `/morphology` | `operation`, `size` | `erode` (mặc định) \| `dilate` \| `open` \| `close`; kích thước 2–31, mặc định 3 |
 | `GET /health` | | kiểm tra server sống |
 
 Mã lỗi: `400` ảnh không hợp lệ hoặc lỗi nghiệp vụ (ví dụ vùng cắt vượt biên), `422` tham số sai kiểu hoặc ngoài khoảng, `500` lỗi máy chủ. Body lỗi: `{"detail": "..."}`.

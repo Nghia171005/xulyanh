@@ -65,6 +65,38 @@ def contrast(img: Image.Image, percent: int) -> Image.Image:
     return _enhance_rgb(img, ImageEnhance.Contrast, percent / 100)
 
 
+def saturation(img: Image.Image, percent: int) -> Image.Image:
+    # Trộn ảnh với bản xám của nó: k = 0 -> ảnh xám, 1 -> giữ nguyên, 2 -> màu rực gấp đôi.
+    return _enhance_rgb(img, ImageEnhance.Color, percent / 100)
+
+
+def gamma(img: Image.Image, value: float) -> Image.Image:
+    # Hiệu chỉnh gamma: g = 255 * (f/255)^(1/gamma). gamma > 1 làm sáng vùng tối, < 1 làm tối.
+    # Tính sẵn bảng tra 256 giá trị (LUT) rồi ánh xạ, nhanh hơn tính lũy thừa từng điểm ảnh.
+    lut = np.array([round(255 * (i / 255) ** (1 / value)) for i in range(256)], dtype=np.uint8)
+    arr = np.array(img)
+    arr[..., :3] = cv2.LUT(np.ascontiguousarray(arr[..., :3]), lut)
+    return Image.fromarray(arr)
+
+
+def invert(img: Image.Image) -> Image.Image:
+    # Âm bản: g = 255 - f trên từng kênh màu, giữ nguyên alpha.
+    arr = np.array(img)
+    arr[..., :3] = 255 - arr[..., :3]
+    return Image.fromarray(arr)
+
+
+# Ma trận sepia chuẩn (Microsoft): mỗi kênh mới là tổ hợp tuyến tính của R, G, B cũ.
+_SEPIA = np.array([[0.393, 0.769, 0.189], [0.349, 0.686, 0.168], [0.272, 0.534, 0.131]], dtype=np.float32)
+
+
+def sepia(img: Image.Image) -> Image.Image:
+    arr = np.array(img)
+    rgb = arr[..., :3].astype(np.float32) @ _SEPIA.T
+    arr[..., :3] = np.clip(rgb, 0, 255).astype(np.uint8)
+    return Image.fromarray(arr)
+
+
 def grayscale(img: Image.Image) -> Image.Image:
     # OpenCV: Y = 0.299 R + 0.587 G + 0.114 B (chuẩn ITU-R BT.601).
     return _from_gray(_to_gray(img), img)
@@ -119,6 +151,19 @@ def median(img: Image.Image, radius: int) -> Image.Image:
     k = 2 * radius + 1
     arr = np.array(img)
     arr[..., :3] = cv2.medianBlur(np.ascontiguousarray(arr[..., :3]), k)
+    return Image.fromarray(arr)
+
+
+_MORPH = {"erode": cv2.MORPH_ERODE, "dilate": cv2.MORPH_DILATE, "open": cv2.MORPH_OPEN, "close": cv2.MORPH_CLOSE}
+
+
+def morphology(img: Image.Image, operation: str, size: int) -> Image.Image:
+    # Phép hình thái học với phần tử cấu trúc hình chữ nhật size x size, làm trên từng kênh màu.
+    # erode: lấy min trong cửa sổ (vùng sáng co lại); dilate: lấy max (vùng sáng nở ra);
+    # open = erode rồi dilate (xóa đốm sáng nhỏ); close = dilate rồi erode (lấp lỗ tối nhỏ).
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (size, size))
+    arr = np.array(img)
+    arr[..., :3] = cv2.morphologyEx(np.ascontiguousarray(arr[..., :3]), _MORPH[operation], kernel)
     return Image.fromarray(arr)
 
 

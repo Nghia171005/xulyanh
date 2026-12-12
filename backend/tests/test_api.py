@@ -141,6 +141,38 @@ def test_threshold_manual_and_otsu():
         assert set(np.unique(out)) == {0, 255} and out[0, 0] == 0 and out[0, 19] == 255
 
 
+def test_color_point_operations():
+    # Ảnh mẫu make_image() một màu (200, 50, 50).
+    assert len(set(result(post("/saturation", {"value": 0})).getpixel((0, 0)))) == 1  # mất hết màu = ảnh xám
+    assert result(post("/saturation", {"value": 100})).getpixel((0, 0)) == (200, 50, 50)
+    assert result(post("/invert")).getpixel((0, 0)) == (55, 205, 205)
+    assert result(post("/gamma", {"value": 1})).getpixel((0, 0)) == (200, 50, 50)
+    r, g, b = result(post("/gamma", {"value": 2})).getpixel((0, 0))
+    assert r > 200 and g > 50  # gamma > 1 làm sáng
+    r, g, b = result(post("/sepia")).getpixel((0, 0))
+    assert r > g > b  # tông nâu vàng
+
+
+def test_invert_keeps_alpha():
+    out = result(post("/invert", img=make_image(mode="RGBA")))
+    assert out.mode == "RGBA" and out.getpixel((0, 0))[3] == 128
+
+
+@pytest.mark.parametrize("op,center,corner", [
+    ("erode", 0, 0),      # chấm trắng 1 px biến mất
+    ("dilate", 255, 0),   # chấm nở thành 3x3, góc ảnh vẫn đen
+    ("open", 0, 0),       # mở = co rồi giãn: xóa đốm sáng nhỏ
+    ("close", 255, 0),
+])
+def test_morphology(op, center, corner):
+    arr = np.zeros((9, 9, 3), dtype=np.uint8)
+    arr[4, 4] = 255
+    out = np.array(result(post("/morphology", {"operation": op, "size": 3}, img=png_bytes(Image.fromarray(arr)))))
+    assert out[4, 4, 0] == center and out[0, 0, 0] == corner
+    if op == "dilate":
+        assert out[3, 3, 0] == 255 and out[2, 2, 0] == 0
+
+
 # ---------- Trường hợp lỗi ----------
 
 def test_rejects_non_image():
@@ -175,6 +207,10 @@ def test_resize_requires_dimension():
     ("/equalize", {"method": "local"}),
     ("/edge", {"method": "laplace"}),
     ("/threshold", {"value": 300}),
+    ("/saturation", {"value": -1}),
+    ("/gamma", {"value": 0}),
+    ("/morphology", {"operation": "skeleton"}),
+    ("/morphology", {"size": 1}),
 ])
 def test_invalid_params_422(path, data):
     assert post(path, data).status_code == 422

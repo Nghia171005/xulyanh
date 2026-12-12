@@ -1,5 +1,5 @@
 import { FlipHorizontal2, FlipVertical2, RotateCcw, RotateCw } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import Histogram from './Histogram'
 import Slider from './Slider'
 import { TOOLS } from './ToolBar'
@@ -132,9 +132,17 @@ function FlipPanel({ apply, loading }) {
   )
 }
 
-/** Dùng chung cho các công cụ chỉ có một thanh kéo. */
-function SliderPanel({ apply, loading, endpoint, param, label, min, max, step, initial, unit }) {
+/**
+ * Dùng chung cho các công cụ chỉ có một thanh kéo. cssFilter (nếu có): khi kéo, ảnh sau xử lý
+ * được xem trước ngay bằng CSS filter trên trình duyệt; bấm Áp dụng mới gửi lên máy chủ.
+ */
+function SliderPanel({ apply, loading, endpoint, param, label, min, max, step, initial, unit, cssFilter, onPreview }) {
   const [value, setValue] = useState(initial)
+  useEffect(() => {
+    if (!cssFilter) return
+    onPreview(value === initial ? null : { endpoint, filter: cssFilter(value) })
+  }, [value]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => cssFilter && onPreview(null), []) // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className="space-y-4">
       <Slider label={label} value={value} onChange={setValue} min={min} max={max} step={step} unit={unit} />
@@ -143,13 +151,40 @@ function SliderPanel({ apply, loading, endpoint, param, label, min, max, step, i
   )
 }
 
-function GrayscalePanel({ apply, loading }) {
+/** Công cụ không có tham số: một dòng mô tả và một nút. */
+function OneClickPanel({ apply, loading, endpoint, note, action, done }) {
   return (
     <div className="space-y-4">
-      <p className="text-sm text-zinc-400">Chuyển ảnh sang thang xám: Y = 0.299R + 0.587G + 0.114B.</p>
-      <ApplyButton disabled={loading} onClick={() => apply('/grayscale', {}, 'Đã chuyển sang đen trắng')}>
-        Chuyển đen trắng
+      <p className="text-sm text-zinc-400">{note}</p>
+      <ApplyButton disabled={loading} onClick={() => apply(endpoint, {}, done)}>
+        {action}
       </ApplyButton>
+    </div>
+  )
+}
+
+const MORPH_OPS = [
+  ['erode', 'Co (erode)', 'Lấy giá trị nhỏ nhất trong cửa sổ: vùng sáng co lại, chi tiết sáng mảnh biến mất.'],
+  ['dilate', 'Giãn (dilate)', 'Lấy giá trị lớn nhất trong cửa sổ: vùng sáng nở ra, lỗ tối nhỏ bị lấp.'],
+  ['open', 'Mở (open)', 'Co rồi giãn: xóa các đốm sáng nhỏ nhưng giữ kích thước vật lớn.'],
+  ['close', 'Đóng (close)', 'Giãn rồi co: lấp các lỗ và khe tối nhỏ bên trong vật.'],
+]
+
+function MorphologyPanel({ apply, loading }) {
+  const [operation, setOperation] = useState('erode')
+  const [size, setSize] = useState(3)
+  return (
+    <div className="space-y-4">
+      <div className="grid grid-cols-2 gap-2">
+        {MORPH_OPS.map(([value, label]) => (
+          <OptionButton key={value} active={operation === value} onClick={() => setOperation(value)}>
+            {label}
+          </OptionButton>
+        ))}
+      </div>
+      <p className="text-sm text-zinc-400">{MORPH_OPS.find(([v]) => v === operation)[2]}</p>
+      <Slider label="Kích thước phần tử cấu trúc" value={size} onChange={setSize} min={2} max={31} unit="px" />
+      <ApplyButton disabled={loading} onClick={() => apply('/morphology', { operation, size }, 'Đã áp dụng phép hình thái', true)} />
     </div>
   )
 }
@@ -281,18 +316,23 @@ function ConvertPanel({ apply, loading, currentType }) {
 
 /** Bảng điều khiển của công cụ đang chọn. */
 export default function ToolPanel({ tool, ...props }) {
-  const title = TOOLS.find((t) => t.id === tool).label
+  const { label: title, icon: Icon } = TOOLS.find((t) => t.id === tool)
   const panels = {
     resize: <ResizePanel {...props} />,
     crop: <CropPanel {...props} />,
     rotate: <RotatePanel {...props} />,
     flip: <FlipPanel {...props} />,
-    brightness: <SliderPanel {...props} endpoint="/brightness" param="value" label="Độ sáng" min={0} max={200} initial={100} unit="%" />,
-    contrast: <SliderPanel {...props} endpoint="/contrast" param="value" label="Độ tương phản" min={0} max={200} initial={100} unit="%" />,
+    brightness: <SliderPanel {...props} endpoint="/brightness" param="value" label="Độ sáng" min={0} max={200} initial={100} unit="%" cssFilter={(v) => `brightness(${v}%)`} />,
+    contrast: <SliderPanel {...props} endpoint="/contrast" param="value" label="Độ tương phản" min={0} max={200} initial={100} unit="%" cssFilter={(v) => `contrast(${v}%)`} />,
+    saturation: <SliderPanel {...props} endpoint="/saturation" param="value" label="Độ bão hòa" min={0} max={200} initial={100} unit="%" cssFilter={(v) => `saturate(${v}%)`} />,
+    gamma: <SliderPanel {...props} endpoint="/gamma" param="value" label="Gamma (>1 làm sáng vùng tối)" min={0.1} max={5} step={0.1} initial={1} />,
+    sepia: <OneClickPanel {...props} endpoint="/sepia" note="Tông nâu của ảnh cũ: mỗi kênh mới là tổ hợp tuyến tính của R, G, B." action="Áp dụng sepia" done="Đã chuyển sang tông sepia" />,
+    invert: <OneClickPanel {...props} endpoint="/invert" note="Âm bản: mỗi kênh màu g = 255 − f, giữ nguyên độ trong suốt." action="Tạo âm bản" done="Đã tạo âm bản" />,
+    morphology: <MorphologyPanel {...props} />,
     blur: <SliderPanel {...props} endpoint="/blur" param="radius" label="Bán kính (radius)" min={1} max={50} initial={5} unit="px" />,
     sharpen: <SliderPanel {...props} endpoint="/sharpen" param="strength" label="Cường độ" min={0.1} max={3} step={0.1} initial={1} />,
     median: <SliderPanel {...props} endpoint="/median" param="radius" label="Bán kính cửa sổ" min={1} max={10} initial={1} unit="px" />,
-    grayscale: <GrayscalePanel {...props} />,
+    grayscale: <OneClickPanel {...props} endpoint="/grayscale" note="Chuyển ảnh sang thang xám: Y = 0.299R + 0.587G + 0.114B." action="Chuyển đen trắng" done="Đã chuyển sang đen trắng" />,
     equalize: <EqualizePanel {...props} />,
     edge: <EdgePanel {...props} />,
     threshold: <ThresholdPanel {...props} />,
@@ -300,8 +340,11 @@ export default function ToolPanel({ tool, ...props }) {
     convert: <ConvertPanel {...props} />,
   }
   return (
-    <section className="space-y-4 rounded-2xl border border-zinc-800 bg-zinc-900 p-5">
-      <h2 className="font-semibold">{title}</h2>
+    <section className="space-y-4 rounded-2xl border border-white/5 bg-zinc-900/60 p-5 backdrop-blur">
+      <h2 className="flex items-center gap-2 font-semibold">
+        <Icon className="size-4 text-indigo-400" />
+        {title}
+      </h2>
       {/* key: đổi công cụ, đổi ảnh hoặc khôi phục thì bảng điều khiển về mặc định;
           áp dụng xong thì giữ nguyên giá trị người dùng đã chỉnh. !!size: chờ biết kích thước ảnh cho Resize */}
       <div key={`${tool}|${props.session}|${!!props.size}`}>{panels[tool]}</div>

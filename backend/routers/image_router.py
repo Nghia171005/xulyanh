@@ -6,7 +6,7 @@ Kết quả là body nhị phân của ảnh (Content-Type: image/png | image/jp
 from fastapi import APIRouter, File, Form, UploadFile
 from fastapi.responses import Response
 
-from models.schemas import EdgeMethod, EqualizeMethod, FlipDirection, ImageFormat, WatermarkPosition
+from models.schemas import EdgeMethod, EqualizeMethod, FlipDirection, ImageFormat, MorphOperation, WatermarkPosition
 from services import image_service as svc
 from utils.image_io import encode_image, read_image
 
@@ -62,6 +62,26 @@ async def contrast(file: UploadFile = File(...), value: int = Form(..., ge=0, le
     return await _process(file, svc.contrast, value)
 
 
+@router.post("/saturation", summary="Chỉnh độ bão hòa màu (0-200%)")
+async def saturation(file: UploadFile = File(...), value: int = Form(..., ge=0, le=200)):
+    return await _process(file, svc.saturation, value)
+
+
+@router.post("/gamma", summary="Hiệu chỉnh gamma")
+async def gamma(file: UploadFile = File(...), value: float = Form(1.0, ge=0.1, le=5.0)):
+    return await _process(file, svc.gamma, value)
+
+
+@router.post("/invert", summary="Tạo ảnh âm bản")
+async def invert(file: UploadFile = File(...)):
+    return await _process(file, svc.invert)
+
+
+@router.post("/sepia", summary="Hiệu ứng ảnh cũ (sepia)")
+async def sepia(file: UploadFile = File(...)):
+    return await _process(file, svc.sepia)
+
+
 @router.post("/blur", summary="Làm mờ Gaussian")
 async def blur(file: UploadFile = File(...), radius: int = Form(..., ge=1, le=50)):
     return await _process(file, svc.blur, radius)
@@ -80,6 +100,15 @@ async def grayscale(file: UploadFile = File(...)):
 @router.post("/median", summary="Khử nhiễu bằng lọc trung vị")
 async def median(file: UploadFile = File(...), radius: int = Form(1, ge=1, le=10)):
     return await _process(file, svc.median, radius)
+
+
+@router.post("/morphology", summary="Phép hình thái học (co / giãn / mở / đóng)")
+async def morphology(
+    file: UploadFile = File(...),
+    operation: MorphOperation = Form(MorphOperation.erode),
+    size: int = Form(3, ge=2, le=31),
+):
+    return await _process(file, svc.morphology, operation.value, size)
 
 
 @router.post("/equalize", summary="Cân bằng histogram (toàn cục / CLAHE)")

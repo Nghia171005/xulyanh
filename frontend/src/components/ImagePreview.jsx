@@ -7,8 +7,8 @@ export default function ImagePreview({ title, image, loading = false, children }
   const format = image.blob.type.replace('image/', '').toUpperCase()
 
   return (
-    <figure className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-900">
-      <figcaption className="flex items-center justify-between gap-2 border-b border-zinc-800 px-4 py-2.5 text-sm">
+    <figure className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/5 bg-zinc-900/60 shadow-2xl shadow-black/40 backdrop-blur">
+      <figcaption className="flex items-center justify-between gap-2 border-b border-white/5 px-4 py-2.5 text-sm">
         <span className="font-semibold">{title}</span>
         <span className="truncate text-xs text-zinc-400">
           {dims && `${dims.w}×${dims.h}px · `}
@@ -20,7 +20,7 @@ export default function ImagePreview({ title, image, loading = false, children }
           <img
             src={image.url}
             alt={title}
-            className="max-h-[60vh] max-w-full object-contain"
+            className="max-h-[65vh] max-w-full object-contain"
           />
         )}
         {loading && (
